@@ -5,6 +5,7 @@ const allowedResults=new Set(['通过','不通过','待定']);
 const appHost='https://open.feishu.cn/open-apis/';
 const cookieFlags='Path=/; Secure; HttpOnly; SameSite=Lax';
 const SESSION='__Host-interview-schedule';
+const SESSION_TTL=7*24*60*60;
 const hash=x=>createHash('sha256').update(x).digest('hex');
 const idFor=(g,r)=>hash(JSON.stringify([g.id,r.id]));
 const clientUuid=s=>{const h=hash(s);return h.slice(0,8)+'-'+h.slice(8,12)+'-4'+h.slice(13,16)+'-a'+h.slice(17,20)+'-'+h.slice(20,32)};
@@ -37,7 +38,7 @@ export function scheduleService(env=process.env,{upstream=fetch,now=()=>new Date
    const o=JSON.parse(Buffer.from(s,'base64url').toString());return o.exp>now().getTime()?o:null;
   }catch{return null;}
  }
- const actorFor=role=>role==='leader'?{role,open:'link-leader',name:'面试领导'}:{role,open:'link-hr',name:'HR'};
+ const actorFor=role=>role==='leader'?{role,open:'link-leader',name:'面试工作台（共用入口）'}:{role,open:'link-hr',name:'HR'};
  const cookieActor=req=>{
   const o=unpack(req,SESSION);
   return o&&Object.hasOwn(roleHashes,o.role)&&same(o.key,roleHashes[o.role])?actorFor(o.role):null;
@@ -171,7 +172,7 @@ export function scheduleService(env=process.env,{upstream=fetch,now=()=>new Date
     if(typeof key!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(key))throw bad(403,'此专用链接无效。');
     const digest=hash(key),role=Object.keys(roleHashes).find(r=>same(digest,roleHashes[r]));
     if(!role)throw bad(403,'此专用链接无效。');
-    const out=resp({role});out.headers.append('Set-Cookie',setCookie(SESSION,pack({role,key:digest,exp:now().getTime()+28800000}),28800));
+    const out=resp({role});out.headers.append('Set-Cookie',setCookie(SESSION,pack({role,key:digest,exp:now().getTime()+SESSION_TTL*1000}),SESSION_TTL));
     return out;
    }
    const actor=cookieActor(req);if(!actor)return resp({error:'请通过你的专用链接打开面试安排。'},401);

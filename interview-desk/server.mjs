@@ -30,11 +30,11 @@ createServer(async (incoming, outgoing) => {
     const shell=url.pathname==='/'||url.pathname==='/index.html';
     const guards={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
     if(url.pathname==='/api/roster'&&!authorized){
-      outgoing.writeHead(401,{...guards,'Content-Type':'application/json; charset=utf-8'}).end(incoming.method==='HEAD'?undefined:JSON.stringify({error:'请通过你的专用链接打开面试工作台。'}));
+      outgoing.writeHead(401,{...guards,'Content-Type':'application/json; charset=utf-8'}).end(incoming.method==='HEAD'?undefined:JSON.stringify({error:'首次请用共享入口打开一次。之后在同一浏览器直接打开原网址。'}));
       return;
     }
     if(shell&&!authorized){
-      const html=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>面试工作台</title><style>body{background:#f7f7f1;color:#142d24;font:16px system-ui,sans-serif;margin:0;display:grid;min-height:85vh;place-items:center}main{padding:32px;max-width:440px}p{line-height:1.7}</style><main><h1>面试工作台</h1><p id="state" role="status">请通过你的专用链接打开面试工作台。</p></main><script>
+      const html=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>面试工作台</title><style>body{background:#f7f7f1;color:#142d24;font:16px system-ui,sans-serif;margin:0;display:grid;min-height:85vh;place-items:center}main{padding:32px;max-width:440px}p{line-height:1.7}</style><main><h1>面试工作台</h1><p id="state" role="status">首次请用共享入口打开一次。之后在同一浏览器直接打开原网址。</p></main><script>
 const state=document.getElementById('state');
 function useLink(){
  const match=location.hash.match(/^#interview-schedules=([A-Za-z0-9_-]{43})$/);
@@ -43,7 +43,7 @@ function useLink(){
  window.history.replaceState(null,'',location.pathname);
  fetch('/api/interview-schedule/access',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:match[1]})}).then(async response=>{
    if(!response.ok){const data=await response.json();throw Error(data.error);}
-   window.history.replaceState(null,'',location.pathname+'#interview-schedules');location.reload();
+   location.reload();
  }).catch(error=>{state.textContent=error.message||'无法打开，请重新点击原链接。';});
 }
 window.addEventListener('hashchange',useLink);useLink();
