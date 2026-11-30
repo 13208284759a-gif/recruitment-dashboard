@@ -1,0 +1,195 @@
+import {createHash,createHmac,timingSafeEqual} from 'node:crypto';
+import {parse,clean} from './schedule-parse.mjs';
+const datefmt=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'});
+const allowedResults=new Set(['通过','不通过','待定']);
+const appHost='https://open.feishu.cn/open-apis/';
+const cookieFlags='Path=/; Secure; HttpOnly; SameSite=Lax';
+const SESSION='__Host-interview-schedule';
+const hash=x=>createHash('sha256').update(x).digest('hex');
+const idFor=(g,r)=>hash(JSON.stringify([g.id,r.id]));
+const clientUuid=s=>{const h=hash(s);return h.slice(0,8)+'-'+h.slice(8,12)+'-4'+h.slice(13,16)+'-a'+h.slice(17,20)+'-'+h.slice(20,32)};
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const resp=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
+const setCookie=(name,value,ttl)=>name+'='+value+'; Max-Age='+ttl+'; '+cookieFlags;
+const bad=(status,message)=>Object.assign(new Error(message),{status});
+const col=i=>i>26?col(Math.floor((i-1)/26))+col((i-1)%26+1):String.fromCharCode(64+i);
+const get=(g,r,k)=>r.cells[g.columns.indexOf(k)]||'';
+function cutoff(date){return datefmt.format(date);}
+function titleDate(s,year){
+ const m=clean(s).normalize('NFKC').match(/^面试安排表\s*\(\s*(?:(20\d{2})[年./-])?(\d{1,2})[月./-]\s*(\d{1,2})(?!\d)/);
+ if(!m)return '';
+ const d=new Date(Date.UTC(Number(m[1]||year),Number(m[2])-1,Number(m[3])));
+ return d.getUTCDate()===Number(m[3])&&d.getUTCMonth()===Number(m[2])-1?d.toISOString().slice(0,10):'';
+}
+export function scheduleService(env=process.env,{upstream=fetch,now=()=>new Date()}={}){
+ const origin=env.INTERVIEW_ORIGIN;
+ const roleHashes={leader:env.INTERVIEW_LEADER_LINK_HASH,hr:env.INTERVIEW_HR_LINK_HASH};
+ const secretFields=[env.INTERVIEW_FEISHU_APP_ID,env.INTERVIEW_FEISHU_APP_SECRET,env.INTERVIEW_SOURCE_TOKEN,env.INTERVIEW_SOURCE_SHEET,env.INTERVIEW_RESULT_BASE,env.INTERVIEW_RESULT_TABLE];
+ const configured=()=>env.INTERVIEW_ENABLED==='1'&&/^https:\/\/[^/]+$/.test(origin||'')&&env.INTERVIEW_SESSION_SECRET?.length>=32&&secretFields.every(v=>typeof v==='string'&&v.length>0)&&Object.values(roleHashes).every(v=>/^[a-f0-9]{64}$/.test(v||''))&&roleHashes.hr!==roleHashes.leader;
+ const same=(a,b)=>typeof a==='string'&&typeof b==='string'&&/^[a-f0-9]{64}$/.test(a)&&/^[a-f0-9]{64}$/.test(b)&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
+ const sign=s=>createHmac('sha256',env.INTERVIEW_SESSION_SECRET).update(s).digest('base64url');
+ function pack(o){const s=Buffer.from(JSON.stringify(o)).toString('base64url');return s+'.'+sign(s);}
+ function unpack(req,name){
+  try{
+   const v=(req.headers.get('cookie')||'').split(/;\s*/).find(c=>c.startsWith(name+'='))?.slice(name.length+1);if(!v||v.length>4096)return null;
+   const [s,h,extra]=v.split('.');if(!s||!h||extra!==undefined)return null;
+   const a=Buffer.from(sign(s)),b=Buffer.from(h);if(a.length!==b.length||!timingSafeEqual(a,b))return null;
+   const o=JSON.parse(Buffer.from(s,'base64url').toString());return o.exp>now().getTime()?o:null;
+  }catch{return null;}
+ }
+ const actorFor=role=>role==='leader'?{role,open:'link-leader',name:'面试领导'}:{role,open:'link-hr',name:'HR'};
+ const cookieActor=req=>{
+  const o=unpack(req,SESSION);
+  return o&&Object.hasOwn(roleHashes,o.role)&&same(o.key,roleHashes[o.role])?actorFor(o.role):null;
+ };
+ async function api(path,{token,method='GET',body}={}){
+  const out=await upstream(appHost+path,{method,redirect:'error',headers:{Accept:'application/json',...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(14000)});
+  const j=await out.json();if(!out.ok||j.code!==0)throw bad(502,'飞书暂时无法完成该操作。');return j;
+ }
+ let cachedToken;
+ async function token(){if(cachedToken?.until>now().getTime())return cachedToken.value;const j=await api('auth/v3/tenant_access_token/internal',{method:'POST',body:{app_id:env.INTERVIEW_FEISHU_APP_ID,app_secret:env.INTERVIEW_FEISHU_APP_SECRET}});if(!j.tenant_access_token)throw bad(502,'飞书应用没有返回访问凭证。');cachedToken={value:j.tenant_access_token,until:now().getTime()+Math.max(0,Math.min(j.expire??600,600)-60)*1000};return cachedToken.value;}
+ const sheetPath=()=>`sheets/v2/spreadsheets/${encodeURIComponent(env.INTERVIEW_SOURCE_TOKEN)}/values/`;
+ const resultPath=()=>`bitable/v1/apps/${encodeURIComponent(env.INTERVIEW_RESULT_BASE)}/tables/${encodeURIComponent(env.INTERVIEW_RESULT_TABLE)}/records`;
+ let scheduleCache=null, inFlight=null;
+ async function pullSchedules(t,day){
+  const f=encodeURIComponent(env.INTERVIEW_SOURCE_TOKEN),sid=env.INTERVIEW_SOURCE_SHEET;
+  const sh=(await api(`sheets/v3/spreadsheets/${f}/sheets/query`,{token:t})).data?.sheets?.find(s=>s.sheet_id===sid&&s.title.trim()==='面试安排表');
+  if(!sh)throw bad(502,'未找到指定的面试安排表。');
+  const {row_count:n,column_count:cols}=sh.grid_properties;
+  if(n>20000||cols>150||n<1)throw bad(502,'安排页签范围有变化，请管理员核查。');
+  async function range(r,c,end){
+   const rg=encodeURIComponent(`${sid}!A${r}:${end}${c}`);
+   return (await api(sheetPath()+rg+'?valueRenderOption=FormattedValue',{token:t})).data?.valueRange?.values??[];
+  }
+  const titles=[]; const year=Number(day.slice(0,4));let currentTitle=null;
+  for(let base=1;base<=n;base+=2000){
+   const matrix=await range(base,Math.min(n,base+1999),'B');
+   matrix.forEach((r,j)=>{
+    const label=clean(r[0]);
+    if(label.startsWith('面试安排表')){
+     currentTitle={row:base+j,label,date:'',year};
+     titles.push(currentTitle);return;
+    }
+    if(!currentTitle||currentTitle.date)return;
+    const date=clean(r[1]).match(/^(20\d\d)[年/.-](\d{1,2})[月/.-](\d{1,2})/);
+    if(date){currentTitle.year=Number(date[1]);currentTitle.date=titleDate(currentTitle.label,currentTitle.year);
+     if(!currentTitle.date)throw bad(502,'面试安排标题缺少有效日期。');}
+   });
+  }
+  const groups=[];
+  for(const [i,s] of titles.entries()){
+   if(!s.date||s.date<day)continue;
+   const end=titles[i+1]?.row-1||n;if(end-s.row>2000)throw bad(502,'面试安排区段过长，请核对标题。');
+   const rows=await range(s.row,end,col(cols));
+   for(const g of parse(rows,s.year)){
+    if(g.date<day)continue;
+    if(g.date!==s.date||g.rows.some(r=>{const raw=get(g,r,'面试日期');const m=raw.match(/^(20\d\d)[年/.-](\d{1,2})[月/.-](\d{1,2})/);return !m||m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0')!==g.date;}))throw bad(502,'面试安排日期与场次标题不一致，请核对源表。');
+    groups.push({...g,row:s.row+(g.row-1),rows:g.rows.map(r=>({...r,id:idFor(g,r)}))});
+   }
+  }
+  return groups.sort((a,b)=>a.date.localeCompare(b.date)||a.row-b.row);
+ }
+ async function schedules(t,{force=false}={}){
+  const day=cutoff(now());
+  if(!force&&scheduleCache?.day===day&&now().getTime()-scheduleCache.at<25000)return scheduleCache.groups;
+  if(inFlight?.day===day)return inFlight.promise;
+  const pending={day};pending.promise=pullSchedules(t,day).then(groups=>{scheduleCache={day,groups,at:now().getTime()};return groups;}).finally(()=>{if(inFlight===pending)inFlight=null;});inFlight=pending;return pending.promise;
+ }
+ function sanitizeReview(fields){
+  const key=clean(fields['反馈键']).split(':')[0],result=clean(fields['面试结果']),stamp=clean(fields['提交时间']);
+  return /^[a-f0-9]{64}$/.test(key)&&allowedResults.has(result)&&Number.isFinite(Date.parse(stamp))?{key,result,stamp,comment:clean(fields['评价']),reviewer:clean(fields['反馈人'])}:null;
+ }
+ async function loadReviews(t,groups){
+  const eligible=new Set(groups.flatMap(g=>g.rows.map(r=>r.id))),latest=new Map();
+  for(const date of new Set(groups.map(g=>g.date))){
+   let page='';const seen=new Set();
+   do{
+    const params=new URLSearchParams({page_size:'200'});if(page)params.set('page_token',page);
+    const m=(await api(resultPath()+'/search?'+params,{method:'POST',token:t,body:{filter:{conjunction:'and',conditions:[{field_name:'面试日期',operator:'is',value:[date]}]}}})).data;
+    for(const item of m?.items??[]){
+     const row=sanitizeReview(item.fields??{});
+     if(row&&eligible.has(row.key)&&(!latest.has(row.key)||latest.get(row.key).stamp<row.stamp))latest.set(row.key,row);
+    }
+    page=m?.has_more?m.page_token:'';
+    if((m?.has_more&&!page)||(page&&seen.has(page))||seen.size>99)throw bad(502,'反馈记录未读取完整。');
+    if(page)seen.add(page);
+   }while(page);
+  }
+  return latest;
+ }
+ async function readBatch(req){
+  if(req.headers.get('origin')!==origin||!/^application\/json(?:;|$)/i.test(req.headers.get('content-type')??''))throw bad(403,'请求来源未授权。');
+  const rd=req.body?.getReader();if(!rd)throw bad(400,'未收到批量数据。');
+  const chunks=[];let n=0;
+  while(true){const {value,done}=await rd.read();if(done)break;n+=value.length;if(n>128000){await rd.cancel();throw bad(413,'提交内容过长。');}chunks.push(value);}
+  let b;try{b=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{throw bad(400,'反馈格式不正确。');}
+  if(!b||!uuid.test(b.batchId)||typeof b.groupId!=='string'||!Array.isArray(b.rows)||!b.rows.length||b.rows.length>80)throw bad(400,'反馈批次不正确。');
+  const seen=new Set();for(const r of b.rows){
+   if(!r||typeof r.id!=='string'||!/^[a-f0-9]{64}$/.test(r.id)||seen.has(r.id)||!allowedResults.has(r.result)||typeof r.comment!=='string'||r.comment.length>800)throw bad(400,'存在无效或重复的反馈。');seen.add(r.id);
+  }return b;
+ }
+ let writes=Promise.resolve(),queued=0;
+ async function saveBatch(t,actor,b){
+  const live=await schedules(t,{force:true});
+  const g=live.find(g=>g.id===b.groupId);if(!g)throw bad(409,'场次已过期或已更新，请刷新。');
+  const roster=new Map(g.rows.map(r=>[r.id,r]));
+  if(b.rows.some(r=>!roster.has(r.id)))throw bad(409,'有候选人不在当前场次或授权范围，请刷新。');
+  const batchStamp=now().toISOString(),ok=[],failed=[];
+  for(const row of b.rows){
+   const candidate=roster.get(row.id),comment=row.comment.trim();
+   const op=clientUuid(JSON.stringify([actor.open,b.batchId,row.id,row.result,comment]));
+   const ledgerKey=row.id+':'+op;
+   const fields={'反馈键':ledgerKey,'面试日期':g.date,'场次':g.title,'面试时间':get(g,candidate,'面试时间'),'候选人':candidate.name,'岗位':get(g,candidate,'拟匹配职位'),'面试结果':row.result,'评价':comment,'反馈人':actor.name,'反馈人标识':actor.open,'提交时间':batchStamp};
+   try{
+    const check=async()=>{
+     const m=(await api(resultPath()+'/search?page_size=5',{method:'POST',token:t,body:{filter:{conjunction:'and',conditions:[{field_name:'反馈键',operator:'is',value:[ledgerKey]}]}}})).data;
+     return m?.items?.find(x=>clean(x.fields?.['反馈键'])===ledgerKey)?.fields;
+    };
+    let stored;
+    try{
+     const record=(await api(resultPath()+'?client_token='+op,{method:'POST',token:t,body:{fields}})).data?.record;
+     if(!record?.record_id)throw Error();
+     stored=(await api(resultPath()+'/'+encodeURIComponent(record.record_id),{token:t})).data?.record?.fields;
+    }catch{stored=await check();}
+    if(clean(stored?.['反馈键'])!==ledgerKey||clean(stored?.['面试结果'])!==row.result||clean(stored?.['评价'])!==comment||clean(stored?.['反馈人标识'])!==actor.open||!Number.isFinite(Date.parse(clean(stored?.['提交时间']))))throw Error();
+    ok.push({id:row.id,result:row.result,comment,stamp:clean(stored['提交时间']),reviewer:actor.name});
+   }catch{failed.push(row.id);}
+  }
+  return {ok,failed};
+ }
+ async function handle(req){
+  const url=new URL(req.url),p=url.pathname;
+  if(p!=='/api/interview-schedule'&&!p.startsWith('/api/interview-schedule/'))return null;
+  if(!configured())return resp({error:'面试安排暂未开通，请联系管理员。'},503);
+  try{
+   if(p==='/api/interview-schedule/access'&&req.method==='POST'){
+    if(req.headers.get('origin')!==origin||!/^application\/json(?:;|$)/i.test(req.headers.get('content-type')??''))throw bad(403,'请求来源未授权。');
+    const reader=req.body?.getReader(),chunks=[];let size=0;
+    if(!reader)throw bad(400,'链接不完整。');
+    while(true){const {value,done}=await reader.read();if(done)break;size+=value.length;if(size>256){await reader.cancel();throw bad(413,'链接格式无效。');}chunks.push(value);}
+    let key;try{key=JSON.parse(Buffer.concat(chunks)).key;}catch{throw bad(400,'链接格式无效。');}
+    if(typeof key!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(key))throw bad(403,'此专用链接无效。');
+    const digest=hash(key),role=Object.keys(roleHashes).find(r=>same(digest,roleHashes[r]));
+    if(!role)throw bad(403,'此专用链接无效。');
+    const out=resp({role});out.headers.append('Set-Cookie',setCookie(SESSION,pack({role,key:digest,exp:now().getTime()+28800000}),28800));
+    return out;
+   }
+   const actor=cookieActor(req);if(!actor)return resp({error:'请通过你的专用链接打开面试安排。'},401);
+   if(req.method==='GET'&&p==='/api/interview-schedule'){
+    const t=await token();
+    const groups=await schedules(t);
+    const feedback=await loadReviews(t,groups);
+    return resp({groups,feedback:Object.fromEntries(feedback),role:actor.role});
+   }
+   if(req.method==='POST'&&p==='/api/interview-schedule/feedback'){
+    if(actor.role!=='leader')throw bad(403,'此账号只可查看，不能提交。');
+    const batch=await readBatch(req);if(queued>=4)throw bad(429,'提交较多，请稍后重试。');
+    queued++;
+    const job=writes.then(async()=>saveBatch(await token(),actor,batch));writes=job.catch(()=>{});
+    try{return resp(await job);}finally{queued--;}
+   }
+   return resp({error:'未找到对应操作。'},404);
+  }catch(e){return resp({error:e.status?e.message:'操作未完成，请稍后重试。'},e.status??503);}
+ }
+ return {handle, authorized:req=>Boolean(configured()&&cookieActor(req))};
+}
