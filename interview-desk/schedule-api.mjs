@@ -4,14 +4,14 @@ const datefmt=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'nu
 const allowedResults=new Set(['通过','不通过','待定']);
 const appHost='https://open.feishu.cn/open-apis/';
 const cookieFlags='Path=/; Secure; HttpOnly; SameSite=Lax';
-const SESSION='__Host-interview-schedule';
-const SESSION_TTL=7*24*60*60;
+const SESSION='__Host-interview-workbench';
+const SESSION_TTL=30*24*60*60;
 const hash=x=>createHash('sha256').update(x).digest('hex');
 const idFor=(g,r)=>hash(JSON.stringify([g.id,r.id]));
 const clientUuid=s=>{const h=hash(s);return h.slice(0,8)+'-'+h.slice(8,12)+'-4'+h.slice(13,16)+'-a'+h.slice(17,20)+'-'+h.slice(20,32)};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const resp=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
-const setCookie=(name,value,ttl)=>name+'='+value+'; Max-Age='+ttl+'; '+cookieFlags;
+const setCookie=(name,value)=>name+'='+value+'; '+cookieFlags;
 const bad=(status,message)=>Object.assign(new Error(message),{status});
 const col=i=>i>26?col(Math.floor((i-1)/26))+col((i-1)%26+1):String.fromCharCode(64+i);
 const get=(g,r,k)=>r.cells[g.columns.indexOf(k)]||'';
@@ -24,9 +24,9 @@ function titleDate(s,year){
 }
 export function scheduleService(env=process.env,{upstream=fetch,now=()=>new Date()}={}){
  const origin=env.INTERVIEW_ORIGIN;
- const roleHashes={leader:env.INTERVIEW_LEADER_LINK_HASH,hr:env.INTERVIEW_HR_LINK_HASH};
+ const passwordHash=env.INTERVIEW_PASSWORD_HASH;
  const secretFields=[env.INTERVIEW_FEISHU_APP_ID,env.INTERVIEW_FEISHU_APP_SECRET,env.INTERVIEW_SOURCE_TOKEN,env.INTERVIEW_SOURCE_SHEET,env.INTERVIEW_RESULT_BASE,env.INTERVIEW_RESULT_TABLE];
- const configured=()=>env.INTERVIEW_ENABLED==='1'&&/^https:\/\/[^/]+$/.test(origin||'')&&env.INTERVIEW_SESSION_SECRET?.length>=32&&secretFields.every(v=>typeof v==='string'&&v.length>0)&&Object.values(roleHashes).every(v=>/^[a-f0-9]{64}$/.test(v||''))&&roleHashes.hr!==roleHashes.leader;
+ const configured=()=>env.INTERVIEW_ENABLED==='1'&&/^https:\/\/[^/]+$/.test(origin||'')&&env.INTERVIEW_SESSION_SECRET?.length>=32&&secretFields.every(v=>typeof v==='string'&&v.length>0)&&/^[a-f0-9]{64}$/.test(passwordHash||'');
  const same=(a,b)=>typeof a==='string'&&typeof b==='string'&&/^[a-f0-9]{64}$/.test(a)&&/^[a-f0-9]{64}$/.test(b)&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
  const sign=s=>createHmac('sha256',env.INTERVIEW_SESSION_SECRET).update(s).digest('base64url');
  function pack(o){const s=Buffer.from(JSON.stringify(o)).toString('base64url');return s+'.'+sign(s);}
@@ -38,10 +38,10 @@ export function scheduleService(env=process.env,{upstream=fetch,now=()=>new Date
    const o=JSON.parse(Buffer.from(s,'base64url').toString());return o.exp>now().getTime()?o:null;
   }catch{return null;}
  }
- const actorFor=role=>role==='leader'?{role,open:'link-leader',name:'面试工作台（共用入口）'}:{role,open:'link-hr',name:'HR'};
+ const actor={role:'leader',open:'link-leader',name:'面试工作台（共用入口）'};
  const cookieActor=req=>{
   const o=unpack(req,SESSION);
-  return o&&Object.hasOwn(roleHashes,o.role)&&same(o.key,roleHashes[o.role])?actorFor(o.role):null;
+  return o&&same(o.key,hash(sign(passwordHash)))?actor:null;
  };
  async function api(path,{token,method='GET',body}={}){
   const out=await upstream(appHost+path,{method,redirect:'error',headers:{Accept:'application/json',...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(14000)});
@@ -163,19 +163,17 @@ export function scheduleService(env=process.env,{upstream=fetch,now=()=>new Date
   if(p!=='/api/interview-schedule'&&!p.startsWith('/api/interview-schedule/'))return null;
   if(!configured())return resp({error:'面试安排暂未开通，请联系管理员。'},503);
   try{
-   if(p==='/api/interview-schedule/access'&&req.method==='POST'){
+   if(p==='/api/interview-schedule/login'&&req.method==='POST'){
     if(req.headers.get('origin')!==origin||!/^application\/json(?:;|$)/i.test(req.headers.get('content-type')??''))throw bad(403,'请求来源未授权。');
     const reader=req.body?.getReader(),chunks=[];let size=0;
-    if(!reader)throw bad(400,'链接不完整。');
-    while(true){const {value,done}=await reader.read();if(done)break;size+=value.length;if(size>256){await reader.cancel();throw bad(413,'链接格式无效。');}chunks.push(value);}
-    let key;try{key=JSON.parse(Buffer.concat(chunks)).key;}catch{throw bad(400,'链接格式无效。');}
-    if(typeof key!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(key))throw bad(403,'此专用链接无效。');
-    const digest=hash(key),role=Object.keys(roleHashes).find(r=>same(digest,roleHashes[r]));
-    if(!role)throw bad(403,'此专用链接无效。');
-    const out=resp({role});out.headers.append('Set-Cookie',setCookie(SESSION,pack({role,key:digest,exp:now().getTime()+SESSION_TTL*1000}),SESSION_TTL));
+    if(!reader)throw bad(400,'请填写密码。');
+    while(true){const {value,done}=await reader.read();if(done)break;size+=value.length;if(size>256){await reader.cancel();throw bad(413,'密码格式无效。');}chunks.push(value);}
+    let password;try{password=JSON.parse(Buffer.concat(chunks)).password;}catch{throw bad(400,'密码格式无效。');}
+    if(typeof password!=='string'||password.length<12||password.length>80||!same(hash(password.trim()),passwordHash))throw bad(401,'密码不正确，请重试。');
+    const out=resp({ok:true});out.headers.append('Set-Cookie',setCookie(SESSION,pack({key:hash(sign(passwordHash)),exp:now().getTime()+SESSION_TTL*1000})));
     return out;
    }
-   const actor=cookieActor(req);if(!actor)return resp({error:'请通过你的专用链接打开面试安排。'},401);
+   const actor=cookieActor(req);if(!actor)return resp({error:'请先输入工作台密码。'},401);
    if(req.method==='GET'&&p==='/api/interview-schedule'){
     const t=await token();
     const groups=await schedules(t);
