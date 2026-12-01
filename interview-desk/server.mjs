@@ -6,6 +6,7 @@ import {Readable} from 'node:stream';
 const interviews=scheduleService();
 
 const env = {
+  ROSTER_SOURCE_TOKEN: process.env.INTERVIEW_SOURCE_TOKEN,
   FEISHU_APP_ID: process.env.INTERVIEW_FEISHU_APP_ID,
   FEISHU_APP_SECRET: process.env.INTERVIEW_FEISHU_APP_SECRET,
 };
