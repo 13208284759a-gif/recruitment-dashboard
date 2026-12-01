@@ -80,9 +80,73 @@ async function fetchView(table,token) {
   }while(next);
   try{return parseRows(table,all)}catch{throw new FeishuFailure('「'+table[0]+'」未识别到姓名列，请核对表头。')}
 }
-async function readLive(creds) {
+
+const ROSTER_SHEET_TITLES = TABLES.map(([title])=>title);
+const baseHeaderLabels=['岗位Base地','岗位 Base 地','工作地点','岗位地','Base地','Base 地'];
+const roleHeaderLabels=['拟匹配职位','拟匹配岗位','应聘岗位'];
+const cleanHeader = value => textOf(value).replace(/[\s\u3000]/g,'');
+const headerSet = labels => labels.map(cleanHeader);
+const nameHeaderSet=headerSet(names), baseHeaderSet=headerSet(baseHeaderLabels), roleHeaderSet=headerSet(roleHeaderLabels);
+function isRosterHeader(row) {
+  const labels=row.map(cleanHeader);
+  return [nameHeaderSet,baseHeaderSet,roleHeaderSet].every(set=>labels.some(label=>set.includes(label)));
+}
+const colA1 = n => {let label='';for(;n>0;n=Math.floor((n-1)/26))label=String.fromCharCode(65+(n-1)%26)+label;return label;};
+async function readRosterSheet(title,sheet,root,token) {
+  const sid=sheet.sheet_id;
+  const n=sheet.grid_properties?.row_count, cols=sheet.grid_properties?.column_count;
+  if(!/^[a-zA-Z0-9_-]+$/.test(sid||'') || !Number.isSafeInteger(n) || !Number.isSafeInteger(cols) || n<1 || cols<1 || n>100000 || cols>18278)
+    throw new FeishuFailure('「'+title+'」结构未识别。',502);
+  const range=async (start,end,lastCol)=>{
+    const a1=encodeURIComponent(sid+'!A'+start+':'+lastCol+end);
+    const res=await api('sheets/v2/spreadsheets/'+root+'/values/'+a1+'?valueRenderOption=FormattedValue',{headers:{Authorization:'Bearer '+token}},'读取「'+title+'」');
+    const rows=res.data?.valueRange?.values;
+    if(!Array.isArray(rows))throw new FeishuFailure('「'+title+'」返回格式异常。',502);
+    return rows;
+  };
+  const lastCol=colA1(Math.min(cols,60));
+  const first=await range(1,Math.min(n,24),lastCol);
+  const top=first.findIndex(isRosterHeader);
+  if(top<0)throw new FeishuFailure('「'+title+'」未找到待面表头。',502);
+  const headers=first[top].map(x=>cleanHeader(x));
+  const candidateColumn=headers.findIndex(x=>nameHeaderSet.includes(x));
+  const canonical=new Map([...names,...baseHeaderLabels,...roleHeaderLabels,'拟匹配部门','部门','拟定市场','目前公司','目前职位','预计终面时间','推荐时间'].map(x=>[cleanHeader(x),x]));
+  const ranges=[first.slice(top+1)];
+  for(let start=25;start<=n;start+=450)ranges.push(await range(start,Math.min(n,start+449),lastCol));
+  const records=[],counts=new Map();
+  for(const row of ranges.flat()){
+    const candidate=textOf(row[candidateColumn]);
+    if(!candidate || nameHeaderSet.includes(cleanHeader(candidate)) || ['合计','总计','小计'].includes(candidate)) continue;
+    const fields={};
+    headers.forEach((label,i)=>{const key=canonical.get(label);if(key&&(!Object.hasOwn(fields,key)||!textOf(fields[key])))fields[key]=row[i];});
+    const role=str(fields,...roleHeaderLabels), base=str(fields,...baseHeaderLabels);
+    if(!role)continue;
+    const key=JSON.stringify([candidate,role,base,str(fields,'拟匹配部门','部门'),str(fields,'拟定市场'),str(fields,'目前公司'),str(fields,'推荐时间')]);
+    const index=(counts.get(key)||0)+1;counts.set(key,index);
+    const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key)));
+    const id=Array.from(digest.subarray(0,16),b=>b.toString(16).padStart(2,'0')).join('')+'_'+index;
+    records.push({record_id:id,fields});
+  }
+  return parseRows([title,sid],records);
+}
+async function readOriginalRoster(spreadsheet, token) {
+  const root=encodeURIComponent(spreadsheet);
+  const meta=(await api('sheets/v3/spreadsheets/'+root+'/sheets/query',{headers:{Authorization:'Bearer '+token}},'读取待面人员原表')).data?.sheets;
+  if(!Array.isArray(meta))throw new FeishuFailure('无法获取待面原表页签。',502);
+  const groups=await Promise.allSettled(ROSTER_SHEET_TITLES.map(async title=>{
+    const matches=meta.filter(s=>s.title?.trim()===title);
+    if(matches.length!==1)throw new FeishuFailure('未找到唯一的「'+title+'」页签。',502);
+    return readRosterSheet(title,matches[0],root,token);
+  }));
+  const unavailable=groups.flatMap((result,i)=>result.status==='rejected'?[ROSTER_SHEET_TITLES[i]]:[]);
+  if(unavailable.length===ROSTER_SHEET_TITLES.length)throw new FeishuFailure('待面人员原表均暂时不可读。',503);
+  return {at:new Date().toISOString(),people:groups.flatMap(result=>result.status==='fulfilled'?result.value:[]),source:'live',unavailable};
+}
+
+async function readLive(creds, spreadsheet) {
   const auth=await api(tokenPath,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({app_id:creds.id,app_secret:creds.secret})},'验证应用');
   if(!auth.tenant_access_token)throw new FeishuFailure('飞书未返回应用访问凭证，请核对应用状态。');
+  if(spreadsheet)return readOriginalRoster(spreadsheet,auth.tenant_access_token);
   const groups=await Promise.allSettled(TABLES.map(t=>fetchView(t,auth.tenant_access_token)));
   const unavailable=groups.flatMap((x,i)=>x.status==='rejected'?[TABLES[i][0]]:[]);
   if(unavailable.length===TABLES.length)throw new FeishuFailure('待面表均暂时不可读。',503);
@@ -149,7 +213,7 @@ async function getRoster(req,env) {
     const force=owner(req,env)&&new URL(req.url).searchParams.get('refresh')==='1';
     if(!force&&previous?.source==='live'&&Date.now()-Date.parse(previous.at)<55000)
       return json({snapshot:previous,state:previous.unavailable?.length?'partial':'live',canConnect});
-    if(!inFlight)inFlight=readLive(creds).then(s=>remember(env,s)).finally(()=>{inFlight=null});
+    if(!inFlight)inFlight=readLive(creds,env.ROSTER_SOURCE_TOKEN).then(s=>remember(env,s)).finally(()=>{inFlight=null});
     const snapshot=await inFlight;
     return json({snapshot,state:snapshot.unavailable?.length?'partial':'live',canConnect});
   }catch{return json({snapshot:previous,state:'stale',canConnect},previous?200:503)}
