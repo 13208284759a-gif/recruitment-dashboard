@@ -30,7 +30,7 @@ const FEISHU_TABLE_NAMES = {
 let feishuDashboardSnapshot = null;
 let feishuDashboardRefresh = null;
 
-const VALID_REGIONS = new Set(["北区", "东一区", "东二区", "南区", "西区"]);
+const VALID_REGIONS = new Set(["北一区", "北二区", "东一区", "东二区", "南区", "西区"]);
 
 const contentTypes = {
   ".html": "text/html; charset=utf-8",
@@ -1035,6 +1035,18 @@ function refreshFeishuDashboardSnapshot() {
   return feishuDashboardRefresh;
 }
 
+// The management-process table still labels older North openings as 北区.
+function resolveLegacyNorthernPosition(position) {
+  if (position.region !== "北区") return position;
+  const north1 = /北京|河北|石家庄|唐山|保定|邯郸|廊坊|秦皇岛|张家口|承德|沧州|邢台|衡水|辽宁|沈阳|大连|锦州|辽西|辽肿|吉林|长春|黑龙江|哈尔滨|哈肿|黑吉|东三省/;
+  const north2 = /山东|济南|青岛|齐鲁|鲁东|鲁西|内蒙古|内蒙|呼和浩特|包头|蒙西|蒙东|山西|太原|晋蒙|天津/;
+  const text = [position.title, position.location].join(" ");
+  const inNorth1 = north1.test(text);
+  const inNorth2 = north2.test(text);
+  if (inNorth1 === inNorth2) return position;
+  return { ...position, region: inNorth1 ? "北一区" : "北二区" };
+}
+
 async function fetchFeishuDashboardPayloadUncached() {
   const tenantAccessToken = await fetchFeishuTenantAccessToken();
   const headers = {
@@ -1051,7 +1063,7 @@ async function fetchFeishuDashboardPayloadUncached() {
 
   return {
     summary: parseFeishuSummaryRecords(summaryRecords),
-    positions: parseFeishuManagementRecords(managementRecords),
+    positions: parseFeishuManagementRecords(managementRecords).map(resolveLegacyNorthernPosition),
     roster: parseFeishuRosterRecords(rosterRecords),
     specialists: parseFeishuSpecialistRecords(specialistRecords),
     interviewBoards
