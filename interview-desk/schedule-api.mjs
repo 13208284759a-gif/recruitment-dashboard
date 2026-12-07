@@ -15,6 +15,23 @@ const setCookie=(name,value)=>name+'='+value+'; '+cookieFlags;
 const bad=(status,message)=>Object.assign(new Error(message),{status});
 const col=i=>i>26?col(Math.floor((i-1)/26))+col((i-1)%26+1):String.fromCharCode(64+i);
 const get=(g,r,k)=>r.cells[g.columns.indexOf(k)]||'';
+const headerKey=v=>clean(v).normalize('NFKC').replace(/\s+/g,'').toLowerCase();
+const aliases=(g,r,labels)=>{
+ const allowed=new Set(labels.map(headerKey));
+ return clean(r.cells[g.columns.findIndex(k=>allowed.has(headerKey(k)))]);
+};
+function availability(groups){
+ return groups.flatMap(g=>g.rows.flatMap(r=>{
+  const state=aliases(g,r,['面试状态','面试安排状态','安排状态','状态','备注']);
+  const time=aliases(g,r,['面试时间','时间','时间段']);
+  if(!time||/取消|撤销|作废|改期待定|待定|未排期/.test(state+time))return [];
+  const rosterId=aliases(g,r,['候选人编号','候选人ID','看板候选人编号']);
+  const role=aliases(g,r,['拟匹配职位','拟匹配岗位','应聘岗位','岗位']);
+  const team=aliases(g,r,['拟匹配部门','部门']);
+  const base=aliases(g,r,['工作地点','岗位Base地','岗位地','Base地']);
+  return rosterId||r.name&&role&&team&&base?[{rosterId,name:r.name,role,team,base}]:[];
+ }));
+}
 function cutoff(date){return datefmt.format(date);}
 function titleDate(s,year){
  const m=clean(s).normalize('NFKC').match(/^面试安排表\s*\(\s*(?:(20\d{2})[年./-])?(\d{1,2})[月./-]\s*(\d{1,2})(?!\d)/);
@@ -174,6 +191,10 @@ export function scheduleService(env=process.env,{upstream=fetch,now=()=>new Date
     return out;
    }
    const actor=cookieActor(req);if(!actor)return resp({error:'请先输入工作台密码。'},401);
+   if(req.method==='GET'&&p==='/api/interview-schedule/availability'){
+    const groups=await schedules(await token());
+    return resp({rows:availability(groups)});
+   }
    if(req.method==='GET'&&p==='/api/interview-schedule'){
     const t=await token();
     const groups=await schedules(t);
