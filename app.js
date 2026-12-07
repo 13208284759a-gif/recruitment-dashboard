@@ -1,5 +1,6 @@
 const T = {
-  north: "北区",
+  north1: "北一区",
+  north2: "北二区",
   east1: "东一区",
   east2: "东二区",
   east: "东区",
@@ -14,7 +15,7 @@ const T = {
   searching: "简历搜寻中",
   paused: "暂缓",
   overview: "总览视图",
-  overviewTitle: "四大区编制空岗分布",
+  overviewTitle: "战区编制空岗分布",
   detail: "区域详情",
   headcount: "总编制",
   active: "在岗",
@@ -34,7 +35,8 @@ const REGION_GROUPS = [
   { key: T.east, titleClass: "top-east", description: "东一区 + 东二区合并视图", sourceRegions: [T.east1, T.east2] },
   { key: T.south, titleClass: "top-south", description: "南区编制与管理岗明细", sourceRegions: [T.south] },
   { key: T.west, titleClass: "top-west", description: "西区编制与管理岗明细", sourceRegions: [T.west] },
-  { key: T.north, titleClass: "top-north", description: "北区编制与管理岗明细", sourceRegions: [T.north] }
+  { key: T.north1, titleClass: "top-north", description: "北一区编制与管理岗明细", sourceRegions: [T.north1] },
+  { key: T.north2, titleClass: "top-north", description: "北二区编制与管理岗明细", sourceRegions: [T.north2] }
 ];
 
 const overviewHighlights = document.getElementById("overviewHighlights");
@@ -351,7 +353,7 @@ function renderOverview() {
   const maxDistrictGap = [...regionData].sort((a, b) => b.metrics.districtManager.vacant - a.metrics.districtManager.vacant)[0];
 
   overviewHighlights.innerHTML = [
-    createHighlightCard("总空岗数", String(totalVacant), "四大区待招总量"),
+    createHighlightCard("总空岗数", String(totalVacant), "各战区待招总量"),
     createHighlightCard("压力最大区域", maxVacantRegion.key, `${T.vacant} ${maxVacantRegion.metrics.vacant} 人`),
     createHighlightCard("地区经理缺口最高", maxDistrictGap.key, `${T.dm}${T.vacant} ${maxDistrictGap.metrics.districtManager.vacant} 人`)
   ].join("");
@@ -378,7 +380,7 @@ function renderInsights() {
     .sort((a, b) => b.count - a.count)[0];
   const eastRegion = regionData.find((item) => item.key === T.east);
 
-  insightList.innerHTML = `<div class="insight-item"><span>空岗压力</span><strong>${topOpenRegion.key}</strong><p>最新汇总表显示该区域${T.vacant} ${topOpenRegion.metrics.vacant} 人，是当前四大区中缺口最大的区域。</p></div><div class="insight-item"><span>在招岗位数量</span><strong>${mostOpenPositions.count} 个</strong><p>${mostOpenPositions.region} 在管理岗明细中保留了最多的${T.rm}/${T.dm}过程记录。</p></div><div class="insight-item"><span>东区说明</span><strong>${eastRegion.metrics.vacant} 个空岗</strong><p>首页继续合并为东区，详情页会保留东一区、东二区标签，方便你追踪来源。</p></div>`;
+  insightList.innerHTML = `<div class="insight-item"><span>空岗压力</span><strong>${topOpenRegion.key}</strong><p>最新汇总表显示该区域${T.vacant} ${topOpenRegion.metrics.vacant} 人，是当前各战区中缺口最大的区域。</p></div><div class="insight-item"><span>在招岗位数量</span><strong>${mostOpenPositions.count} 个</strong><p>${mostOpenPositions.region} 在管理岗明细中保留了最多的${T.rm}/${T.dm}过程记录。</p></div><div class="insight-item"><span>东区说明</span><strong>${eastRegion.metrics.vacant} 个空岗</strong><p>首页继续合并为东区，详情页会保留东一区、东二区标签，方便你追踪来源。</p></div>`;
 }
 
 function showDetail(regionKey) {
@@ -3037,7 +3039,7 @@ function renderInsights(topOpenRegion, topDistrictGap) {
     <div class="insight-item tone-high">
       <span>最高优先级</span>
       <strong>${topOpenRegion.key}</strong>
-      <p>当前空岗 ${topOpenRegion.metrics.vacant} 个，是四大区里最需要先处理的区域。</p>
+      <p>当前空岗 ${topOpenRegion.metrics.vacant} 个，是各战区里最需要先处理的区域。</p>
     </div>
     <div class="insight-item tone-warm">
       <span>管理层缺口</span>
@@ -4193,7 +4195,7 @@ function buildOverviewTable(regions) {
     .join("");
 
   return `
-    <div class="staffing-table" aria-label="四大战区编制与空岗进度总览">
+    <div class="staffing-table" aria-label="战区编制与空岗进度总览">
       <div class="staffing-table-header">
         <span>区域</span>
         <span>${STAFFING_ROLE_LABELS.overall}</span>
