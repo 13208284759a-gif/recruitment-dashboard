@@ -6342,3 +6342,216 @@ body {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+
+/* Local linked view, retaining the command-center type, icons, palette and white panels. */
+[hidden]{display:none!important}
+body{font-variant-numeric:tabular-nums}
+button:focus-visible,select:focus-visible,input:focus-visible,[data-drill]:focus-visible{outline:3px solid #3b82f6;outline-offset:2px}
+[data-drill]{cursor:pointer}
+[data-drill] button{font-family:inherit}
+.app-shell,.primary-panel,.dashboard-grid,.view,.rep-coverage-shell,.role-level-body>*,
+.lk-cities,.lk-progress,.lk-people,.overview-layout,.overview-section,.lk-work,.rep-table-card,.district-detail-dashboard,.lk-sales{min-width:0}
+.lk-title,.lk-work,.lk-progress-head,.lk-strip,.lk-strip>div,.lk-people button,.lk-perf-title,.lk-city,.lk-unit,.lk-cand-row,.lk-hosp-grid>div{display:flex;align-items:center;gap:10px}
+.lk-title h3,.lk-perf h3,.lk-progress-head h3{margin:0;color:var(--cockpit-text);font-size:18px;font-weight:800;line-height:1.45}
+.lk-title>b,.lk-kpi{font-size:12px;font-weight:700;color:#2859ac;padding:5px 10px;border-radius:8px;background:#ecf3ff;white-space:nowrap}
+.lk-title>b{margin-left:auto}
+.lk-kpi.lk-risk,.lk-low .lk-title>b{background:#fff1ee;color:#bd3a2b}
+.lk-hint,.lk-work small,.lk-cand-row small,.lk-city>div:first-child,.lk-strip span,.lk-progress label,.lk-seat-deep label{font-size:12px;color:#62738d;line-height:1.55;font-weight:500}
+.lk-perf,.lk-strip,.lk-work,.lk-progress,.lk-seat-deep{
+ background:var(--cockpit-panel);border:1px solid var(--cockpit-line);padding:17px 20px;border-radius:18px;box-shadow:var(--cockpit-shadow);margin-bottom:16px}
+.lk-perf{display:grid;align-items:center;grid-template-columns:minmax(160px,.62fr) repeat(2,minmax(0,1fr));gap:24px;background:linear-gradient(100deg,#f1f6ff,#fff 64%);border-color:#dce6f6}
+.lk-perf-title{align-items:start;flex-direction:column;gap:3px}
+.lk-perf-title small{font-size:12px;color:#56719c;white-space:nowrap}
+.lk-period{display:grid;grid-template-columns:auto 1fr auto;align-items:baseline;gap:6px 14px;min-width:0;color:#374963;font-size:14px}
+.lk-period strong{min-width:62px;font-size:14px}
+.lk-period strong small{margin-left:8px;color:#62738d;font-size:11px;font-weight:500;white-space:nowrap}
+.lk-period b{font-size:25px;letter-spacing:-.03em;color:var(--ink)}
+.lk-period span,.lk-unit span{font-size:13px;white-space:nowrap;color:#60728b}
+.lk-period em,.lk-unit em{font-style:normal;color:#1b3151;font-weight:750}
+.lk-period i,.lk-open i,.lk-unit i{display:block;height:5px;background:#e7edf6;border-radius:20px;overflow:hidden;grid-column:1/-1}
+.lk-period u,.lk-open u,.lk-unit u{display:block;background:var(--rail);height:100%;border-radius:20px}
+.lk-c5{--rail:#4c82ec;--ink:#215fc8}
+.lk-h2{--rail:#12a999;--ink:#087d78}
+.lk-national{display:grid;grid-template-columns:minmax(0,1fr);padding:15px 18px;gap:10px;margin:0;box-shadow:none;align-content:space-between}
+.lk-national .lk-perf-title{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1px 6px}
+.lk-national h3{font-size:15px;color:#2859ac}
+.lk-national .lk-period{gap:5px 10px;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.lk-national .lk-period b{grid-area:1/2/3/3;font-size:clamp(22px,1.95vw,29px);justify-self:end}
+.lk-national .lk-period span{grid-area:2/1;line-height:1.15}
+.lk-national .lk-period strong{font-size:13px;line-height:1.25}
+.lk-national .lk-period strong small{font-size:10px;margin-left:5px}
+.lk-national .lk-period i{height:5px}
+.lk-national .lk-period em{font-size:15px}
+.lk-open,.lk-city button,.lk-people button,.lk-strip button,.lk-seat-deep button,#method button{font:inherit;cursor:pointer;background:white;border:1px solid #e0e8f4;color:#1d55b1;transition:.15s}
+.lk-open:hover,.lk-city button:hover,.lk-people button:hover,.lk-strip button:hover,.lk-seat-deep button:hover,#method button:hover{border-color:#abc9f6;background:#f3f8ff;box-shadow:0 3px 7px #224b9310}
+.lk-open-head,.lk-open{display:grid;grid-template-columns:minmax(115px,1.1fr) 1fr 1fr 45px 13px;gap:16px;align-items:center;text-align:left;width:100%;padding:0 15px}
+.lk-open-head{font-size:12px;color:#677c98;font-weight:650;margin:16px 0 8px}
+.lk-open-list{display:grid;flex:1;gap:7px}
+.lk-open{border-radius:12px;color:#182e50;font-size:16px;font-weight:750;padding-top:7px;padding-bottom:7px}
+.lk-open small{display:block;font-size:11px;color:#60728b;font-weight:500;line-height:1.5}
+.lk-open-head span:nth-child(4),.lk-open span:nth-child(4){text-align:center}
+.lk-open span:last-child{color:#5085e4;font-size:22px}
+.lk-open i{margin-top:7px;width:88%;height:4px}
+.lk-open-list+.lk-hint,.lk-cities>.lk-hint{margin:10px 0 0}
+.lk-city-list{margin-top:10px}
+.lk-city{gap:18px;padding:8px 0;border-bottom:1px solid #edf1f6}
+.lk-city>div:first-child{flex:none;min-width:82px}
+.lk-city>div:first-child b{margin-right:6px;font-size:16px;color:#1c304e}
+.lk-city>div+div{display:flex;flex-wrap:wrap;gap:7px}
+.lk-city button,.lk-strip button,.lk-seat-deep button,#method button{border-radius:9px;background:#f5f9ff;padding:8px 12px;font-weight:700;font-size:13px}
+.lk-city button span{padding-left:5px;color:#4485e3}
+.lk-city .lk-review{color:#945608;background:#fff7ea;border-color:#fee8c2}
+#overviewView .role-level-chart{display:flex;flex-direction:column;justify-content:center;gap:8px}
+#overviewView .role-level-chart-title{margin-bottom:4px}
+#overviewView .role-level-body{align-items:stretch;grid-template-columns:1.65fr minmax(300px,1fr)}
+#overviewView .role-level-bar-row>strong{font-size:17px}
+.dashboard-grid.overview-full #overviewView .summary-card-grid{grid-template-columns:1.05fr 1fr;gap:13px;padding:18px}
+.dashboard-grid.overview-full #overviewView .interview-board-panel{min-height:0;padding:18px 20px}
+.command-kpi-risk{padding:18px}
+.command-kpi-risk .command-kpi-value{font-size:47px}
+.command-kpi-risk .command-kpi-alert{font-size:12px;position:relative;z-index:1}
+.compact-kpi-card{gap:10px;padding:12px;min-height:86px}
+.compact-kpi-icon{width:38px;height:38px;flex-basis:38px}
+.compact-kpi-copy strong{font-size:27px}
+.region-command-kpis{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.region-command-kpis .region-kpi-card,.rep-coverage-kpis .district-kpi-card{min-height:0;padding:14px}
+.region-command-kpis .region-kpi-card strong,.rep-coverage-kpis .district-kpi-card strong{font-size:29px}
+.region-command-kpis .region-kpi-icon,.rep-coverage-kpis .region-kpi-icon{width:32px;height:32px}
+.rep-coverage-insights{grid-template-columns:minmax(275px,1fr) minmax(330px,1.25fr)}
+.lk-work,.lk-progress-head,.lk-strip,.lk-strip>div{justify-content:space-between;gap:12px;flex-wrap:wrap}
+.lk-work{padding:10px 15px}
+.lk-strip{margin-bottom:14px}
+.lk-strip>div{justify-content:flex-start;gap:15px}
+.lk-strip>div+div{border-left:1px solid #dbe3ef;padding-left:26px}
+.lk-strip b{color:#234b86;font-size:15px}
+.lk-strip strong{font-size:17px;color:#133258;margin-left:3px}
+.lk-strip span:nth-child(4) strong{color:#be3836}
+.lk-strip span:nth-child(3) strong{color:#188356}
+.lk-people{display:grid;gap:7px;margin:12px 0}
+.lk-people p,.lk-no{color:#5c708d;font-size:14px;line-height:1.6}
+.lk-people button{justify-content:space-between;padding:11px 15px;border-radius:10px;color:#1d3458;font-size:14px;background:#fcfdff}
+.lk-people button span:nth-child(2){color:#b72b2e;font-weight:bold}
+.lk-no{background:#f6f9fd;border-radius:12px;padding:18px;text-align:center}
+.lk-progress-head{margin:0 0 15px}
+.lk-progress-head p{margin:5px 0 0}
+.lk-progress details{margin:16px 0}
+.lk-progress summary{color:#2859ac;margin-bottom:10px;cursor:pointer;font-weight:700;font-size:14px}
+.lk-progress select,.lk-progress-head input{font:inherit;padding:9px;color:#1c3458;background:#fff;border-radius:8px;border:1px solid #dce5f3}
+.lk-cand-header,.lk-cand-row{display:grid;grid-template-columns:.9fr 1fr 1.1fr 1.6fr .9fr 1fr .65fr;gap:12px;align-items:center;font-size:13px;padding:13px 14px;color:#304862;border-bottom:1px solid #eef2f6}
+.lk-cand-header{background:#f3f7fd;border-radius:10px 10px 0 0;color:#51637a;font-size:12px}
+.lk-cand-row small{display:block}
+.lk-cand-row span:last-child{color:#2362c8}
+.lk-hosp-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:20px}
+.lk-hosp-grid>div{flex-wrap:wrap;justify-content:space-between;background:#f4f8ff;padding:15px;border:1px solid #e1eafa;border-radius:12px;font-size:14px}
+.lk-hosp-grid small{flex-basis:100%;color:#667a95;font-size:13px}
+.lk-sales{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(117px,auto);gap:18px;align-items:center;background:#f6f9fd;padding:13px 16px;border-radius:11px}
+.lk-unit{gap:12px;font-size:13px;color:#536988;min-width:0}
+.lk-unit b{min-width:61px;color:#385074;white-space:nowrap}
+.lk-unit strong{color:var(--ink);font-size:19px;letter-spacing:-.025em;min-width:65px}
+.lk-unit i{flex:1;max-width:160px;height:6px}
+.lk-unit span{min-width:107px;text-align:right}
+.lk-unit em{font-size:15px}
+.lk-unit small{font-size:12px;color:#62738d}
+.lk-kpi{text-align:center}
+.lk-unit+.lk-unit{border-left:1px solid #dce6f4;padding-left:17px}
+.district-detail-row,.rep-seat-row{min-height:144px}
+.district-detail-row,.district-detail-table-head{grid-template-columns:1.1fr .78fr .7fr minmax(300px,2.1fr) .8fr .53fr .68fr;gap:10px 13px;min-width:0}
+.rep-seat-row,.rep-seat-head{grid-template-columns:.75fr .65fr .73fr 1fr 1.86fr .48fr .48fr .65fr .8fr}
+.district-detail-row .district-manager-name{font-size:15px}
+.district-filter-panel{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 18px}
+.district-filter-panel .district-filter-head{display:flex;gap:9px;margin:0;order:2}
+.district-filter-head>div{display:none}
+.district-filter-grid{display:flex;flex:1;align-items:center;gap:18px;flex-wrap:wrap}
+.district-filter-grid .district-filter-select{display:flex;flex-direction:row;align-items:center;gap:9px}
+.district-filter-select>span{flex:none}
+.district-filter-select select{min-width:95px;width:auto;max-width:100%}
+#method{border:1px solid #dfe7f1;background:white;box-shadow:0 16px 52px #19346020;border-radius:18px;padding:24px;max-height:85vh;max-width:min(610px,94vw);color:#203455}
+#method::backdrop{background:#0c24495c}
+#method dt{font-weight:800;margin:18px 0 5px}
+#method dd{margin:0 0 5px;color:#536686;font-size:14px;line-height:1.65}
+
+
+@media(max-width:1290px) {
+ .subarea-list{overflow-x:auto}
+ .subarea-row,.subarea-list-head{grid-template-columns:130px 242px minmax(257px,1fr) 96px 70px 89px;gap:10px;min-width:990px}
+ .district-detail-row,.district-detail-table-head{min-width:1000px}
+ .rep-seat-table,.rep-hospital-table{min-width:1035px}
+ .lk-strip>div+div{border-left:0;padding:0}
+ .lk-period strong small{display:block;margin:0}
+ .lk-national strong small{display:inline}
+ .lk-open,.lk-open-head{gap:10px}
+}
+@media(max-width:1180px){
+ .dashboard-grid.overview-full #overviewView .summary-card-grid{grid-row:1}
+ .cockpit-header{grid-template-columns:minmax(0,1fr) minmax(375px,.85fr);gap:12px}
+ .cockpit-header .hero-trend{display:none}
+ .cockpit-header .hero-panel{grid-template-columns:minmax(0,1fr)}
+ .lk-perf:not(.lk-national){grid-template-columns:1fr 1fr;gap:12px}
+ .lk-perf:not(.lk-national) .lk-perf-title{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:space-between}
+ .lk-strip{display:grid;grid-template-columns:1fr;gap:10px}
+}
+@media(max-width:890px){
+ .cockpit-header{grid-template-columns:1fr}
+ #overviewView .role-level-body,.rep-coverage-insights{grid-template-columns:minmax(0,1fr)}
+ .lk-hosp-grid{grid-template-columns:1fr 1fr}
+ .district-filter-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+ .district-filter-grid .district-filter-select{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
+ .region-command-kpis{gap:7px}
+ .region-command-kpis .region-kpi-icon{display:none}
+ .region-command-kpis .region-kpi-card{padding:12px 10px}
+}
+@media(max-width:720px){
+ .app-shell{padding:10px}
+ .hero-brand-icon,.cockpit-header .subtitle,.cockpit-header .eyebrow,.hero-data-meta>span,.lk-work small,.district-detail-table-head,.subarea-list-head,.rep-seat-head,.rep-hospital-head,.lk-cand-header{display:none}
+ .cockpit-header,.dashboard-grid.overview-full #overviewView .summary-card-grid,.dashboard-grid.overview-full #overviewView .interview-board-panel,.dashboard-grid.overview-full #overviewView .role-level-overview,.overview-section,.region-subarea-panel,.district-filter-panel,.status-panel,.rep-insight-card,.rep-workbench-toolbar,.rep-table-card,.lk-work,.lk-progress,.lk-strip,.lk-seat-deep,.lk-perf{padding:12px}
+ .cockpit-header{margin-bottom:10px}
+ .cockpit-header h1{font-size:21px}
+ .hero-data-row{flex-direction:row;align-items:center;justify-content:space-between;padding:6px 0 0}
+ #refreshButton{width:auto;min-height:36px;font-size:12px}
+ .dashboard-grid.overview-full #overviewView.active,.dashboard-grid.overview-full #overviewView .summary-card-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+ .dashboard-grid.overview-full #overviewView .summary-card-grid{display:flex;flex-direction:column}
+ .lk-title h3,.lk-perf h3,.lk-progress-head h3,.overview-pressure-title h3{font-size:16px}
+ .lk-national{order:1;gap:11px}
+ .command-kpi-risk{order:2;padding:12px}
+ .command-kpi-risk .command-kpi-value{font-size:36px}
+ .compact-kpi-grid{order:3;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .compact-kpi-card{padding:8px;min-height:67px}
+ .compact-kpi-card p{display:none}
+ .lk-period,.lk-national .lk-period{display:grid;grid-template-columns:1fr 1fr auto;align-items:center}
+ .lk-period strong small,.lk-national .lk-period strong small{display:block;margin-left:0}
+ .lk-period b,.lk-national .lk-period b,.lk-national .lk-period span{grid-area:auto;font-size:20px}
+ .lk-national .lk-period b{justify-self:start}
+ .lk-period span,.lk-national .lk-period span{font-size:12px}
+ .lk-perf:not(.lk-national){grid-template-columns:1fr}
+ .lk-open,.lk-open-head{grid-template-columns:1.1fr .8fr 1fr 32px 8px;gap:7px;padding:8px 6px;font-size:13px}
+ .lk-open-head{font-size:10px}
+ .lk-city{gap:6px;align-items:flex-start;flex-direction:column}
+ .lk-city button{font-size:12px;padding:7px}
+ .role-level-bar-row{grid-template-columns:75px 45px 1fr}
+ .region-command-kpis,.rep-coverage-kpis,.rep-filter-row{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+ .region-command-kpis .region-kpi-card:last-child{display:none}
+ .lk-strip>div{gap:7px}.lk-strip b{flex-basis:100%}.lk-strip strong{font-size:14px}
+ .district-filter-panel{flex-direction:column;align-items:stretch}
+ .district-detail-titlebar h3,.rep-coverage-titlebar h3{font-size:18px}
+ .subarea-row,.district-detail-row,.rep-seat-row,.rep-hospital-row,.lk-cand-row{min-width:0;grid-template-columns:1fr 1fr;gap:10px;padding:11px;margin-bottom:10px;border-radius:13px;border:1px solid #e2e9f4}
+ .rep-seat-table,.rep-hospital-table,.subarea-list,.district-detail-table,.rep-coverage-shell{min-width:0;width:100%}
+ .subarea-row .subarea-identity,.subarea-row .subarea-config,.subarea-row .subarea-rep-summary,.district-detail-name,.rep-stat-grid,.rep-hospital-chips,.rep-hospital-row>div:first-child,.lk-hosp-grid{grid-column:1/-1}
+ .subarea-config,.subarea-rep-stats{min-width:0}.subarea-rep-stats{flex-wrap:wrap;gap:7px}
+ .subarea-row .subarea-detail-button,.rep-seat-row .district-job-button{grid-column:1/-1}
+ .rep-stat-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
+ .rep-stat{padding:3px;min-width:0}.rep-stat small{font-size:10px}
+ .lk-sales{grid-template-columns:minmax(0,1fr);padding:10px;gap:8px}
+ .lk-unit{gap:6px;justify-content:space-between}.lk-unit span{min-width:0;font-size:12px}.lk-unit b{font-size:11px;min-width:49px}
+ .lk-unit strong{min-width:50px;font-size:16px}.lk-unit em{font-size:13px}
+ .lk-unit+.lk-unit{border:0;padding:0}.lk-unit i{display:none}
+ .lk-hosp-grid{grid-template-columns:1fr}
+ .rep-tabs button{min-height:36px;font-size:12px;padding:0 10px}
+ .rep-seat-row>.rep-number-cell:nth-child(6)::before{content:'医院　';font-size:12px}
+ .rep-seat-row>.rep-number-cell:nth-child(7)::before{content:'待面　';font-size:12px}
+ .rep-hospital-row>span:nth-child(2)::before{content:'覆盖席位　';font-size:12px}
+ .rep-hospital-row>span:nth-child(6)::before{content:'待面　';font-size:12px}
+ .rep-hospital-top{grid-template-columns:auto minmax(0,1fr)}
+ .rep-hospital-top .subarea-progress{display:none}
+}
+

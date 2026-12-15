@@ -2,6 +2,8 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const XLSX = require("xlsx");
+const {guard}=require("./release-gate");
+const {linkDashboard}=require("./release-data");
 
 const PORT = Number(process.env.PORT || 3210);
 const HOST = process.env.RENDER ? "0.0.0.0" : "127.0.0.1";
@@ -41,15 +43,31 @@ const contentTypes = {
 };
 
 http
-  .createServer((request, response) => {
+  .createServer(async (request, response) => {
     const requestUrl = new URL(request.url, `http://${request.headers.host}`);
 
-    if (requestUrl.pathname === "/api/dashboard-data") {
-      void handleDashboardData(requestUrl, response);
-      return;
+    try {
+      if (!(await guard(request,response,requestUrl))) return;
+      if (!["GET","HEAD"].includes(request.method)) {writeJson(response,405,{error:"Method not allowed"});return;}
+      if (requestUrl.pathname === "/api/dashboard-data") {
+        await handleDashboardData(requestUrl, response);
+        return;
+      }
+      if (requestUrl.pathname === "/api/linked-dashboard") {
+        // Keep serving the last good Feishu snapshot while background refresh runs.
+        const after=requestUrl.searchParams.get("after");
+        const payload=await loadDashboardPayload({refreshOnOpen:!after});
+        writeJson(response,200,linkDashboard(payload));
+        return;
+      }
+      if (!["/","/index.html","/app.js","/styles.css"].includes(requestUrl.pathname)){
+        writeJson(response,404,{error:"Not found"});return;
+      }
+      serveStaticFile(requestUrl.pathname, response);
+    } catch(error) {
+      if(!response.headersSent) writeJson(response,503,{error:"数据暂不可用，请稍后刷新页面"});
+      else response.end();
     }
-
-    serveStaticFile(requestUrl.pathname, response);
   })
   .listen(PORT, HOST, () => {
     console.log(`Dashboard server running at http://${HOST}:${PORT}`);
