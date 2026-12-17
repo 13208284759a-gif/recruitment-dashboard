@@ -42,7 +42,7 @@ function run(matrix,year){
   if(!section.date&&d)section.date=d;
   const time=ti==null?'':line[ti];
   const rowId=JSON.stringify([d||section.date,time||'',name,fi==null?'':line[fi]||'']);
-  section.rows.push({id:rowId,cells:heads.map(x=>line[x.col]||''),name,sourceRow:i+1});
+  section.rows.push({id:rowId,cells:heads.map(x=>line[x.col]||''),name,sourceRow:i+1,dateCol:di,nameCol:ni});
  }
  const valid=groups.filter(g=>g.columns.length&&g.rows.length);
  for(const g of valid){

@@ -10,7 +10,7 @@ const heading = d => ['面试安排表（' + d + '）'];
 const header = ['序号','面试日期','面试时间','姓名','拟匹配职位','候选人编号','状态'];
 const row = (name,date=today,time='09:00',state='') => [1,date,time,name,'测试岗',name+'-id',state];
 
-async function fixture(matrix) {
+async function fixture(matrix,merges=[]) {
   const password = randomUUID();
   const env = {
     INTERVIEW_ENABLED:'1', INTERVIEW_ORIGIN:origin,
@@ -27,7 +27,7 @@ async function fixture(matrix) {
     calls.push(path);
     if(path.endsWith('/tenant_access_token/internal'))return Response.json({code:0,tenant_access_token:'test-only'});
     if(path.endsWith('/sheets/query'))return ok({sheets:[{
-      sheet_id:'test-sheet',title:'面试安排表',grid_properties:{row_count:matrix.length,column_count:header.length},
+      sheet_id:'test-sheet',merges,title:'面试安排表',grid_properties:{row_count:matrix.length,column_count:header.length},
     }]});
     const match = path.match(/\/values\/test-sheet!A(\d+):([A-Z])(\d+)$/);
     if(match){
@@ -161,4 +161,30 @@ test('same session title twice is isolated without losing other dates',async()=>
   const {groups,issues}=await f.read();
   assert.deepEqual(groups.flatMap(g=>g.rows.map(r=>r.name)),['丙']);
   assert.deepEqual(issues.map(r=>r.reason),['duplicate','duplicate']);
+});
+
+test('an isolated cell under a name heading is not identified as a candidate or assigned the previous date',async()=>{
+  const f=await fixture([heading('12月17日'),header,row('甲'),[],[],[],[null,null,null,'表尾文本']]);
+  const {groups,issues:[issue]}=await f.read();
+  assert.equal(groups[0].rows.length,1);
+  assert.equal(issue.isolated,true);
+  assert.equal(issue.name,'');
+  assert.equal(issue.row,7);
+  assert.equal(issue.layout.blankBefore,3);
+  assert.deepEqual(issue.layout.filled,['D']);
+  assert.equal(issue.layout.dateCol,'B');
+  assert.equal(issue.layout.nameCol,'D');
+  assert.equal((await f.read('/availability')).rows.length,1);
+});
+
+test('merged date cells are distinguished from isolated text and never inferred on submit',async()=>{
+  const f=await fixture([heading('12月17日'),header,row('甲'),row('乙','')],[
+    {start_row_index:2,end_row_index:4,start_column_index:1,end_column_index:2}
+  ]);
+  const {groups,issues:[issue]}=await f.read();
+  assert.equal(groups[0].rows.length,1);
+  assert.equal(issue.layout.dateMerge,true);
+  assert.equal(issue.isolated,false);
+  assert.equal(issue.name,'乙');
+  assert.deepEqual(f.writes,[]);
 });

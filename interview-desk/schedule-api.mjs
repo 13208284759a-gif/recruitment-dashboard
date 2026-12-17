@@ -33,6 +33,22 @@ function availability(groups){
  }));
 }
 function cutoff(date){return datefmt.format(date);}
+// Last sections can contain notes or a draft below the actual timetable.
+// Describe the layout without logging the text in any cell.
+function rowLayout(matrix,start,r,merges){
+ const index=r.sourceRow-1;
+ const line=matrix[index]||[];
+ const filled=line.flatMap((v,i)=>clean(v)?[col(i+1)]:[]);
+ let blankBefore=0;
+ for(let j=index-1;j>=0&&!(matrix[j]||[]).some(v=>clean(v));j--)blankBefore++;
+ const row0=start+index-1;
+ const intersects=c=>Array.isArray(merges)&&merges.some(m=>
+  m.start_row_index<=row0&&row0<m.end_row_index&&m.start_column_index<=c&&c<m.end_column_index);
+ return {
+  filled,blankBefore,dateCol:r.dateCol==null?'':col(r.dateCol+1),nameCol:col(r.nameCol+1),
+  dateMerge:intersects(r.dateCol),nameMerge:intersects(r.nameCol)
+ };
+}
 function titleDate(s,year){
  const m=clean(s).normalize('NFKC').match(/^面试安排表\s*\(\s*(?:(20\d{2})[年./-])?(\d{1,2})[月./-]\s*(\d{1,2})(?!\d)/);
  if(!m)return '';
@@ -114,11 +130,11 @@ export function scheduleService(env=process.env,{upstream=fetch,now=()=>new Date
     const titleOk=!!expected&&g.date===expected&&g.title===s.label;
     const section={...g,row:s.row+g.row-1,rows:[]};
     if(titleOk)counts.set(g.id,(counts.get(g.id)||0)+1);
-    sections.push({section,titleOk,expected,anchor,y,source:g.rows,start:s.row});
+    sections.push({section,titleOk,expected,anchor,y,source:g.rows,start:s.row,matrix:rows});
    }
   }
   const groups=[];
-  for(const {section:g,titleOk,expected,anchor,y,source,start} of sections){
+  for(const {section:g,titleOk,expected,anchor,y,source,start,matrix} of sections){
    for(const r of source){
     const raw=aliases(g,r,['面试日期','日期']);
     const actual=cellDate(raw,y);
@@ -127,7 +143,10 @@ export function scheduleService(env=process.env,{upstream=fetch,now=()=>new Date
     const reason=!titleOk?'title':counts.get(g.id)>1?'duplicate':!raw?'missing':
      !actual?'invalid':!anchor?'year':actual!==expected?'mismatch':'';
     if(reason){
-     issues.push({row,expected,actual,reason,name:r.name,time:aliases(g,r,['面试时间','时间','时间段'])});
+     const time=aliases(g,r,['面试时间','时间','时间段']);
+     const layout=reason==='missing'?rowLayout(matrix,start,r,sh.merges):undefined;
+     const isolated=layout?.blankBefore>0&&!layout.dateMerge&&!time&&layout.filled.length===1;
+     issues.push({row,expected,actual,reason,layout,isolated,name:isolated?'':r.name,time});
      // A booked time still blocks duplicate scheduling while its date is checked.
      holds.push(...availability([{columns:g.columns,rows:[r]}]));
      continue;
@@ -190,7 +209,7 @@ export function scheduleService(env=process.env,{upstream=fetch,now=()=>new Date
    const sessions=groups.map(g=>({date:g.date,row:g.row,count:g.rows.length}));
    console.info('schedule-check',JSON.stringify({
     day,sessions:sessions.slice(0,16),today:groups.reduce((n,g)=>n+(g.date===day?g.rows.length:0),0),
-    pending:issues.length,issues:issues.slice(0,20).map(({row,reason,expected,actual})=>({row,reason,expected,actual})),
+    pending:issues.length,issues:issues.slice(0,20).map(({row,reason,expected,actual,layout})=>({row,reason,expected,actual,layout})),
     normalized:formats.length,formats:formats.slice(0,8)
    }));
   }catch(e){console.warn('schedule-check failed',Number(e?.status)||503);}

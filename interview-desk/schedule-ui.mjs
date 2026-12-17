@@ -30,19 +30,22 @@ function showScheduleIssues(box,hasGroups){
  const prev=box.querySelector('details');
  if(!prev){
   const reasons=new Map([
-   ['mismatch','面试日期与场次标题不一致'],['missing','未填写面试日期'],
+   ['mismatch','面试日期与场次标题不一致'],['missing','未读到面试日期'],
    ['invalid','面试日期格式无法识别'],['title','场次标题日期需核对'],
    ['duplicate','场次重复'],['year','请核对年份']
   ]);
+  const onlyNotes=scheduleIssues.every(issue=>issue.isolated);
   const rows=scheduleIssues.map(issue=>{
+   if(issue.isolated)return '<li><b>飞书第 '+esc(issue.row)+' 行</b><span>与上方内容间隔 '+esc(issue.layout.blankBefore)+' 个空行</span><span>仅姓名列有内容</span><span>未计入面试名单</span></li>';
    const who=[issue.name,issue.time].filter(Boolean).map(esc).join(' · ');
+   const why=issue.layout?.dateMerge?'日期栏涉及合并单元格，请核对':issue.layout?.blankBefore&&!issue.time?'未读到日期和时间，请确认是否属于面试名单':reasons.get(issue.reason);
    return '<li><b>飞书第 '+esc(issue.row)+' 行'+(who?' · '+who:'')+'</b>'+
     '<span>场次标题　'+esc(issue.expected||'待核对')+'</span>'+
-    '<span>面试日期　'+esc(issue.actual||(issue.reason==='missing'?'未填写':'待核对'))+'</span>'+
-    '<span>'+esc(reasons.get(issue.reason)||'请核对原表')+'</span></li>';
+    '<span>面试日期　'+esc(issue.actual||(issue.reason==='missing'?'未读到':'待核对'))+'</span>'+
+    '<span>'+esc(why||'请核对原表')+'</span></li>';
   }).join('');
-  const tip=hasGroups?'这些记录暂不计入各场名单，请在飞书核对后重试。':'请在飞书核对后重试，确认前暂不能提交反馈。';
-  box.innerHTML='<details'+(hasGroups?'':' open')+'><summary>'+scheduleIssues.length+' 条安排待核对<span>'+tip+'</span></summary>'+
+  const tip=onlyNotes?'如果是备注，无需处理。':hasGroups?'这些行暂不计入各场名单，请在飞书核对后重试。':'请在飞书核对后重试，确认前暂不能提交反馈。';
+  box.innerHTML='<details'+(hasGroups?'':' open')+'><summary>'+scheduleIssues.length+(onlyNotes?' 行独立内容未计入排期':' 行待核对')+'<span>'+tip+'</span></summary>'+
    '<ul>'+rows+'</ul></details><button type="button" class="outline" data-sc-reload data-sc-recheck aria-label="重新读取飞书面试安排">重试</button>';
  }
  box.querySelector('[data-sc-recheck]').disabled=submitting;
