@@ -4,6 +4,15 @@ const compact=v=>clean(v).normalize('NFKC').replace(/\s+/g,'');
 const isName=v=>['姓名','候选人姓名','人选姓名'].includes(compact(v));
 const isDate=v=>['面试日期','日期'].includes(compact(v));
 const isTime=v=>['面试时间','时间','时间段'].includes(compact(v));
+// A title can contain a time span. A date cell must describe one day.
+export function cellDate(value,year){
+ const text=clean(value).normalize('NFKC');
+ const m=text.match(/^(?:(20\d\d)\s*[年./-]\s*)?(\d{1,2})\s*[月./-]\s*(\d{1,2})日?(?:\s*(?:\(|\[)?(?:周|星期)[一二三四五六日天](?:\)|\])?)?(?:(?:T|\s+)\d{1,2}:\d{2}(?::\d{2})?)?$/);
+ if(!m)return '';
+ const [y,mo,d]=[Number(m[1]||year),+m[2],+m[3]];
+ const dt=new Date(Date.UTC(y,mo-1,d));
+ return dt.getUTCMonth()===mo-1&&dt.getUTCDate()===d?dt.toISOString().slice(0,10):'';
+}
 function dateInfo(s,year){
  const t=clean(s).normalize('NFKC');
  const iso=t.match(/(20\d\d)[年./-]\s*(\d{1,2})[月./-]\s*(\d{1,2})/);
@@ -29,11 +38,11 @@ function run(matrix,year){
   const ni=heads.find(x=>isName(x.name)).col;const name=line[ni];
   if(!name||isName(name)||/^(?:合计|总计|小计|备注|\d+)$/.test(name))continue;
   const di=heads.find(x=>isDate(x.name))?.col, ti=heads.find(x=>isTime(x.name))?.col, fi=heads.find(x=>/职位|岗位/.test(x.name))?.col;
-  const d=di==null?'':dateInfo(line[di],year);
+  const d=di==null?'':cellDate(line[di],year);
   if(!section.date&&d)section.date=d;
   const time=ti==null?'':line[ti];
   const rowId=JSON.stringify([d||section.date,time||'',name,fi==null?'':line[fi]||'']);
-  section.rows.push({id:rowId,cells:heads.map(x=>line[x.col]||''),name});
+  section.rows.push({id:rowId,cells:heads.map(x=>line[x.col]||''),name,sourceRow:i+1});
  }
  const valid=groups.filter(g=>g.columns.length&&g.rows.length);
  for(const g of valid){

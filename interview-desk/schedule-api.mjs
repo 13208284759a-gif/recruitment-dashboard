@@ -1,5 +1,5 @@
 import {createHash,createHmac,timingSafeEqual} from 'node:crypto';
-import {parse,clean} from './schedule-parse.mjs';
+import {parse,clean,cellDate} from './schedule-parse.mjs';
 const datefmt=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'});
 const allowedResults=new Set(['通过','不通过','待定']);
 const appHost='https://open.feishu.cn/open-apis/';
@@ -79,39 +79,80 @@ export function scheduleService(env=process.env,{upstream=fetch,now=()=>new Date
    const rg=encodeURIComponent(`${sid}!A${r}:${end}${c}`);
    return (await api(sheetPath()+rg+'?valueRenderOption=FormattedValue',{token:t})).data?.valueRange?.values??[];
   }
-  const titles=[]; const year=Number(day.slice(0,4));let currentTitle=null;
+  const titles=[],year=Number(day.slice(0,4));
+  let current=null;
+  // Read the light index first. Prefer an explicit year in the heading, then
+  // a dated row matching its month/day. Do not let a stray first row set it.
   for(let base=1;base<=n;base+=2000){
    const matrix=await range(base,Math.min(n,base+1999),'B');
    matrix.forEach((r,j)=>{
     const label=clean(r[0]);
     if(label.startsWith('面试安排表')){
-     currentTitle={row:base+j,label,date:'',year};
-     titles.push(currentTitle);return;
+     const explicit=label.normalize('NFKC').match(/^面试安排表\s*\(\s*(20\d{2})[年./-]/);
+     current={row:base+j,label,explicit:Number(explicit?.[1]),years:new Set(),matching:new Set(),hasCurrent:false};
+     titles.push(current);return;
     }
-    if(!currentTitle||currentTitle.date)return;
-    const date=clean(r[1]).match(/^(20\d\d)[年/.-](\d{1,2})[月/.-](\d{1,2})/);
-    if(date){currentTitle.year=Number(date[1]);currentTitle.date=titleDate(currentTitle.label,currentTitle.year);
-     if(!currentTitle.date)throw bad(502,'面试安排标题缺少有效日期。');}
+    if(!current)return;
+    const full=cellDate(r[1]);
+    if(!full)return;
+    const y=Number(full.slice(0,4));
+    current.years.add(y);
+    if(full===titleDate(current.label,y))current.matching.add(y);
+    if(full>=day)current.hasCurrent=true;
    });
   }
-  const groups=[];
+  const sections=[],issues=[],formats=[],holds=[],counts=new Map();
   for(const [i,s] of titles.entries()){
-   if(!s.date||s.date<day)continue;
-   const end=titles[i+1]?.row-1||n;if(end-s.row>2000)throw bad(502,'面试安排区段过长，请核对标题。');
+   const anchor=s.explicit||(s.matching.size===1?[...s.matching][0]:s.years.size===1?[...s.years][0]:null);
+   const y=anchor||year;
+   const expected=titleDate(s.label,y);
+   if((!expected||expected<day)&&!s.hasCurrent)continue;
+   const end=titles[i+1]?.row-1||n;
+   if(end-s.row>2000)throw bad(502,'面试安排区段过长，请核对标题。');
    const rows=await range(s.row,end,col(cols));
-   for(const g of parse(rows,s.year)){
-    if(g.date<day)continue;
-    if(g.date!==s.date||g.rows.some(r=>{const raw=get(g,r,'面试日期');const m=raw.match(/^(20\d\d)[年/.-](\d{1,2})[月/.-](\d{1,2})/);return !m||m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0')!==g.date;}))throw bad(502,'面试安排日期与场次标题不一致，请核对源表。');
-    groups.push({...g,row:s.row+(g.row-1),rows:g.rows.map(r=>({...r,id:idFor(g,r)}))});
+   for(const g of parse(rows,y)){
+    const titleOk=!!expected&&g.date===expected&&g.title===s.label;
+    const section={...g,row:s.row+g.row-1,rows:[]};
+    if(titleOk)counts.set(g.id,(counts.get(g.id)||0)+1);
+    sections.push({section,titleOk,expected,anchor,y,source:g.rows,start:s.row});
    }
   }
-  return groups.sort((a,b)=>a.date.localeCompare(b.date)||a.row-b.row);
+  const groups=[];
+  for(const {section:g,titleOk,expected,anchor,y,source,start} of sections){
+   for(const r of source){
+    const raw=aliases(g,r,['面试日期','日期']);
+    const actual=cellDate(raw,y);
+    if(expected<day&&actual<day)continue;
+    const row=start+r.sourceRow-1;
+    const reason=!titleOk?'title':counts.get(g.id)>1?'duplicate':!raw?'missing':
+     !actual?'invalid':!anchor?'year':actual!==expected?'mismatch':'';
+    if(reason){
+     issues.push({row,expected,actual,reason,name:r.name,time:aliases(g,r,['面试时间','时间','时间段'])});
+     // A booked time still blocks duplicate scheduling while its date is checked.
+     holds.push(...availability([{columns:g.columns,rows:[r]}]));
+     continue;
+    }
+    // Only record counts and row numbers for dates rejected by the legacy check.
+    if(!/^(20\d\d)[年/.-](\d{1,2})[月/.-](\d{1,2})/.test(get(g,r,'面试日期'))){
+     formats.push({row,kind:get(g,r,'面试日期')?'format':'header'});
+    }
+    g.rows.push({id:idFor(g,r),name:r.name,cells:r.cells});
+   }
+   if(g.rows.length)groups.push(g);
+  }
+  groups.sort((a,b)=>a.date.localeCompare(b.date)||a.row-b.row);
+  return {groups,issues,formats,holds,day};
  }
  async function schedules(t,{force=false}={}){
   const day=cutoff(now());
-  if(!force&&scheduleCache?.day===day&&now().getTime()-scheduleCache.at<25000)return scheduleCache.groups;
-  if(inFlight?.day===day)return inFlight.promise;
-  const pending={day};pending.promise=pullSchedules(t,day).then(groups=>{scheduleCache={day,groups,at:now().getTime()};return groups;}).finally(()=>{if(inFlight===pending)inFlight=null;});inFlight=pending;return pending.promise;
+  if(!force&&scheduleCache?.day===day&&now().getTime()-scheduleCache.at<25000)return scheduleCache.data;
+  if(!force&&inFlight?.day===day)return inFlight.promise;
+  const pending={day};
+  pending.promise=pullSchedules(t,day).then(data=>{
+   if(inFlight===pending)scheduleCache={day,data,at:now().getTime()};
+   return data;
+  }).finally(()=>{if(inFlight===pending)inFlight=null;});
+  inFlight=pending;return pending.promise;
  }
  function sanitizeReview(fields){
   const key=clean(fields['反馈键']).split(':')[0],result=clean(fields['面试结果']),stamp=clean(fields['提交时间']);
@@ -135,6 +176,25 @@ export function scheduleService(env=process.env,{upstream=fetch,now=()=>new Date
   }
   return latest;
  }
+ async function readSchedule(force=false){
+  const t=await token();
+  const data=await schedules(t,{force});
+  const feedback=Object.fromEntries(await loadReviews(t,data.groups));
+  return {...data,feedback};
+ }
+ // Prime the existing cache on startup. Never log cells, names, or reviews.
+ async function warmup(){
+  if(!configured())return;
+  try{
+   const {groups,issues,formats,day}=await readSchedule();
+   const sessions=groups.map(g=>({date:g.date,row:g.row,count:g.rows.length}));
+   console.info('schedule-check',JSON.stringify({
+    day,sessions:sessions.slice(0,16),today:groups.reduce((n,g)=>n+(g.date===day?g.rows.length:0),0),
+    pending:issues.length,issues:issues.slice(0,20).map(({row,reason,expected,actual})=>({row,reason,expected,actual})),
+    normalized:formats.length,formats:formats.slice(0,8)
+   }));
+  }catch(e){console.warn('schedule-check failed',Number(e?.status)||503);}
+ }
  async function readBatch(req){
   if(req.headers.get('origin')!==origin||!/^application\/json(?:;|$)/i.test(req.headers.get('content-type')??''))throw bad(403,'请求来源未授权。');
   const rd=req.body?.getReader();if(!rd)throw bad(400,'未收到批量数据。');
@@ -148,7 +208,7 @@ export function scheduleService(env=process.env,{upstream=fetch,now=()=>new Date
  }
  let writes=Promise.resolve(),queued=0;
  async function saveBatch(t,actor,b){
-  const live=await schedules(t,{force:true});
+  const {groups:live}=await schedules(t,{force:true});
   const g=live.find(g=>g.id===b.groupId);if(!g)throw bad(409,'场次已过期或已更新，请刷新。');
   const roster=new Map(g.rows.map(r=>[r.id,r]));
   if(b.rows.some(r=>!roster.has(r.id)))throw bad(409,'有候选人不在当前场次或授权范围，请刷新。');
@@ -192,14 +252,12 @@ export function scheduleService(env=process.env,{upstream=fetch,now=()=>new Date
    }
    const actor=cookieActor(req);if(!actor)return resp({error:'请先输入工作台密码。'},401);
    if(req.method==='GET'&&p==='/api/interview-schedule/availability'){
-    const groups=await schedules(await token());
-    return resp({rows:availability(groups)});
+    const {groups,holds}=await schedules(await token());
+    return resp({rows:availability(groups).concat(holds)});
    }
    if(req.method==='GET'&&p==='/api/interview-schedule'){
-    const t=await token();
-    const groups=await schedules(t);
-    const feedback=await loadReviews(t,groups);
-    return resp({groups,feedback:Object.fromEntries(feedback),role:actor.role});
+    const {groups,issues,feedback}=await readSchedule(url.searchParams.get('refresh')==='1');
+    return resp({groups,issues,feedback,role:actor.role});
    }
    if(req.method==='POST'&&p==='/api/interview-schedule/feedback'){
     if(actor.role!=='leader')throw bad(403,'此账号只可查看，不能提交。');
@@ -211,5 +269,5 @@ export function scheduleService(env=process.env,{upstream=fetch,now=()=>new Date
    return resp({error:'未找到对应操作。'},404);
   }catch(e){return resp({error:e.status?e.message:'操作未完成，请稍后重试。'},e.status??503);}
  }
- return {handle, authorized:req=>Boolean(configured()&&cookieActor(req))};
+ return {handle, warmup, authorized:req=>Boolean(configured()&&cookieActor(req))};
 }

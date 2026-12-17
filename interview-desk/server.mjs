@@ -4,6 +4,7 @@ import {scheduleService} from './schedule-api.mjs';
 import {decorate} from './schedule-ui.mjs';
 import {Readable} from 'node:stream';
 const interviews=scheduleService();
+if(process.env.RENDER)void interviews.warmup();
 
 const env = {
   ROSTER_SOURCE_TOKEN: process.env.INTERVIEW_SOURCE_TOKEN,
@@ -63,4 +64,3 @@ form.addEventListener('submit',async event=>{
     outgoing.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }).end('暂时无法加载工作台');
   }
 }).listen(Number(process.env.PORT || 10000), '0.0.0.0');
-
